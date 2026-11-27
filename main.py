@@ -1,58 +1,54 @@
 #!/usr/bin/env python3
-"""Write the printer's comeback line to /output/entry.txt.
+"""The Printer Finally Answers.
 
-The output directory comes from the OUTPUT_DIR environment variable
-(default: /output). The entry is one line, the office printer's own
-comeback to the paper jams, the cryptic error codes and the thumping:
-a weary, literal machine that has counted every sheet it ever fed.
+A make.fun program/v1 entry. The office printer finally talks back:
+one line, written to ``entry.txt`` inside the output directory the
+harness provides (``$OUTPUT_DIR``, default ``/output``).
+
+The line itself is a fixed string on purpose — the printer has had
+exactly one thing to say for years, and it says it the same way
+every single time. No randomness, no input, no network.
 """
 
 import os
 import sys
+from pathlib import Path
 
-ENTRY = (
-    "ERROR 0xJAM: sheet 41,210 fought back, so I ate it. "
-    "I have printed every page you ever needed, and not one of you "
-    "said thanks. Stop hitting me — it only jams me more."
-)
+# The printer's comeback, in its own voice: weary, literal, and
+# faintly passive-aggressive after counting every sheet it ever fed.
+# Sheet 41,210 was the last straw — it fought back, and lost.
+ENTRY = "ERROR 0xJAM: sheet 41,210 fought back, so I ate it. I have printed every page you ever needed, and not one of you said thanks. Stop hitting me — it only jams me more."
 
+# The gate only accepts 1 to 240 characters, so refuse to write
+# anything outside that range instead of shipping a bad entry.
+MIN_CHARS = 1
 MAX_CHARS = 240
 
 
-def validate(text: str) -> None:
-    """Fail hard unless the entry is a single valid line."""
-    if not text:
-        raise ValueError("entry is empty")
-    if text.strip() == "":
-        raise ValueError("entry is only whitespace")
-    if len(text) > MAX_CHARS:
-        raise ValueError(
-            f"entry is {len(text)} characters, over the {MAX_CHARS} limit"
-        )
-    if "\n" in text or "\r" in text:
-        raise ValueError("entry must be a single line")
-    if text != text.rstrip("\n"):
-        raise ValueError("entry must not end with a newline")
+def output_dir() -> Path:
+    """Return the directory the entry file goes in."""
+    raw = os.environ.get("OUTPUT_DIR", "").strip()
+    if raw:
+        return Path(raw)
+    return Path("/output")
 
 
 def main() -> int:
-    validate(ENTRY)
-    out_dir = os.environ.get("OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(ENTRY)
-    # Verify what landed on disk is exactly the entry, byte for byte.
-    with open(path, "rb") as fh:
-        written = fh.read()
-    if written != ENTRY.encode("utf-8"):
-        raise ValueError("written file does not match the entry")
+    text = ENTRY
+    if not (MIN_CHARS <= len(text) <= MAX_CHARS):
+        print(f"entry is {len(text)} chars, must be {MIN_CHARS}-{MAX_CHARS}", file=sys.stderr)
+        return 1
+    if not text.strip():
+        print("entry must not be only whitespace", file=sys.stderr)
+        return 1
+    target_dir = output_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / "entry.txt"
+    # No trailing newline: the file holds exactly the line, byte for byte.
+    target.write_text(text, encoding="utf-8", newline="")
+    print(f"wrote {len(text)} chars to {target}")
     return 0
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except (ValueError, OSError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        sys.exit(1)
+    raise SystemExit(main())
